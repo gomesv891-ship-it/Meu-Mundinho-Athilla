@@ -1,4 +1,4 @@
-const CACHE_NAME = 'athilla-universe-v6';
+const CACHE_NAME = 'athilla-universe-v8';
 const CORE_ASSETS = [
   '/',
   '/index.html',
@@ -8,6 +8,7 @@ const CORE_ASSETS = [
   '/manifest.json',
   '/assets/img_athilla_header_clean.png',
   '/assets/img_diary_header_clean.png',
+  '/assets/img_footer_clouds.jpg',
   '/assets/img_athilla_icon_1798504016496.jpg',
   '/assets/ic_ref_calendar_heart.png',
   '/assets/ic_ref_cake.png',
@@ -56,6 +57,29 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  const isAppShell =
+    event.request.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.css');
+
+  if (isAppShell) {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          if (res && res.status === 200 && res.type === 'basic') {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return res;
+        })
+        .catch(() => caches.match(event.request).then((c) => c || caches.match('/index.html')))
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;

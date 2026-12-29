@@ -30,15 +30,19 @@ import com.example.ui.components.AthillaBottomNavigationBar
 import com.example.ui.components.BottomNavTab
 import com.example.ui.screens.shopping.ShoppingModuleScreen
 import com.example.ui.theme.AthillaTheme
+import com.example.ui.viewmodel.AthillaViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import android.os.Looper
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.util.Calendar
 
@@ -409,5 +413,89 @@ class ShoppingUiFlowTest {
         assertEquals("Sabonete Líquido", persistedInventory.first().name)
         assertEquals(1, persistedHistory.size)
         assertEquals("Termômetro Digital", persistedHistory.first().productName)
+    }
+
+    @Test
+    fun fullShellAthillaUniverseAppShoppingButtonsRespondToClicksWithoutOverlayBlocking(): Unit {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = AthillaViewModel(app)
+
+        fun waitForCondition(condition: () -> Boolean) {
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                if (condition()) true else {
+                    Thread.sleep(20)
+                    Shadows.shadowOf(Looper.getMainLooper()).idle()
+                    condition()
+                }
+            }
+        }
+
+        composeRule.setContent {
+            AthillaTheme {
+                AthillaUniverseApp(viewModel = vm)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Navigate to Compras via real bottom navigation bar inside StarryNightBackground + Scaffold
+        composeRule.onNodeWithTag("nav_shopping_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shopping_add_button").assertIsDisplayed()
+
+        // Add product with quantity & estimated price
+        composeRule.onNodeWithTag("shopping_add_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shopping_item_name_input").performScrollTo().performTextInput("Fralda RN")
+        composeRule.onNodeWithTag("shopping_item_qty_input").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("shopping_item_qty_input").performTextInput("2")
+        composeRule.onNodeWithTag("shopping_item_price_input").performScrollTo().performTextInput("49.90")
+        composeRule.onNodeWithTag("shopping_item_save_button").performClick()
+        waitForCondition { vm.shoppingItems.value.any { it.name == "Fralda RN" } }
+
+        val created = vm.shoppingItems.value.first { it.name == "Fralda RN" }
+        assertEquals(4990L, created.estimatedPriceCents)
+        assertEquals(2.0, created.quantity, 0.001)
+
+        // Edit quantity and price
+        composeRule.onNodeWithTag("shopping_edit_${created.id}").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shopping_item_qty_input").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("shopping_item_qty_input").performTextInput("3")
+        composeRule.onNodeWithTag("shopping_item_price_input").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("shopping_item_price_input").performTextInput("79,50")
+        composeRule.onNodeWithTag("shopping_item_save_button").performClick()
+        waitForCondition {
+            vm.shoppingItems.value.any { it.id == created.id && it.quantity == 3.0 && it.estimatedPriceCents == 7950L }
+        }
+
+        // Check -> Confirmar compra
+        composeRule.onNodeWithTag("shopping_check_${created.id}").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("confirm_purchase_button").performClick()
+        waitForCondition { vm.shoppingItems.value.any { it.id == created.id && it.isPurchased } }
+
+        // Uncheck (Desmarcar compra)
+        composeRule.onNodeWithTag("shopping_check_${created.id}").performScrollTo().performClick()
+        waitForCondition { vm.shoppingItems.value.any { it.id == created.id && !it.isPurchased } }
+        assertFalse(vm.shoppingItems.value.first { it.id == created.id }.isPurchased)
+
+        // Switch across all 4 Compras tabs inside the full app shell
+        composeRule.onNodeWithTag("shopping_tab_estoque").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_add_button").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("shopping_tab_historico").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("history_add_button").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("shopping_tab_reposicao").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shopping_tab_lista").performClick()
+        composeRule.waitForIdle()
+
+        // Delete item cleanly
+        composeRule.onNodeWithTag("shopping_delete_${created.id}").performScrollTo().performClick()
+        waitForCondition { vm.shoppingItems.value.none { it.id == created.id } }
     }
 }

@@ -101,11 +101,57 @@ class AthillaRepository(val db: AthillaDatabase) {
         db.medicationReminderDao().delete(reminder)
 
     // --- Compras (Lista de Compras, Estoque em Casa, Histórico e Reposição) ---
-    suspend fun saveShoppingItem(item: ShoppingItemEntity): Long = db.shoppingItemDao().upsert(item)
+    suspend fun saveShoppingItem(item: ShoppingItemEntity): Long {
+        if (item.id == 0L && !item.isPurchased) {
+            val normName = normalizeProductKey(item.name)
+            val normUnit = normalizeProductKey(item.unit)
+            val existingPending = db.shoppingItemDao().getAllOnce().firstOrNull {
+                !it.isPurchased &&
+                    normalizeProductKey(it.name) == normName &&
+                    normalizeProductKey(it.unit) == normUnit
+            }
+            if (existingPending != null) {
+                val merged = existingPending.copy(
+                    category = item.category,
+                    quantity = existingPending.quantity + item.quantity.coerceAtLeast(0.1),
+                    estimatedPriceCents = if (item.estimatedPriceCents > 0L) item.estimatedPriceCents else existingPending.estimatedPriceCents,
+                    notes = item.notes.ifBlank { existingPending.notes },
+                    photoUri = item.photoUri ?: existingPending.photoUri
+                )
+                db.shoppingItemDao().upsert(merged)
+                return existingPending.id
+            }
+        }
+        return db.shoppingItemDao().upsert(item)
+    }
+
     suspend fun deleteShoppingItem(item: ShoppingItemEntity) = db.shoppingItemDao().delete(item)
 
-    suspend fun saveInventoryItem(item: HomeInventoryEntity): Long =
-        db.homeInventoryDao().upsert(item.copy(updatedAtMillis = System.currentTimeMillis()))
+    suspend fun saveInventoryItem(item: HomeInventoryEntity): Long {
+        val now = System.currentTimeMillis()
+        if (item.id == 0L) {
+            val normName = normalizeProductKey(item.name)
+            val normUnit = normalizeProductKey(item.unit)
+            val existing = db.homeInventoryDao().getAllOnce().firstOrNull {
+                normalizeProductKey(it.name) == normName &&
+                    normalizeProductKey(it.unit) == normUnit
+            }
+            if (existing != null) {
+                val merged = existing.copy(
+                    category = item.category,
+                    quantity = existing.quantity + item.quantity.coerceAtLeast(0.0),
+                    minQuantity = item.minQuantity,
+                    expirationDateMillis = item.expirationDateMillis ?: existing.expirationDateMillis,
+                    notes = item.notes.ifBlank { existing.notes },
+                    photoUri = item.photoUri ?: existing.photoUri,
+                    updatedAtMillis = now
+                )
+                db.homeInventoryDao().upsert(merged)
+                return existing.id
+            }
+        }
+        return db.homeInventoryDao().upsert(item.copy(updatedAtMillis = now))
+    }
 
     suspend fun deleteInventoryItem(item: HomeInventoryEntity) = db.homeInventoryDao().delete(item)
 

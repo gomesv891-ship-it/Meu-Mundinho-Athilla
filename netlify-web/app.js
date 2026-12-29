@@ -269,7 +269,7 @@
       showToast('Sem som selecionado — os lembretes serão silenciosos.');
       return;
     }
-    if (opt.synthDefault || !opt.src) {
+    if (opt.synthDefault || !opt.src || typeof Audio === 'undefined') {
       const ok = playWebAudioFallback(opt.id);
       showToast(ok ? `Reproduzindo: ${opt.label}` : 'Não foi possível reproduzir o som neste navegador.');
       return;
@@ -970,6 +970,11 @@
     `;
   }
 
+  function bindBackBtn(root, target = 'home') {
+    const btn = root.querySelector('#sub-back');
+    if (btn) btn.onclick = () => navigate(target);
+  }
+
   function renderGrowth(root) {
     const latest = state.growth[0];
     root.innerHTML = `
@@ -1338,7 +1343,7 @@
         <div class="pearl-card card-body" style="background:linear-gradient(180deg,#2C5EC9,#163E95);color:#fff;border:1.2px solid rgba(168,200,255,0.5)">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
             <strong style="font-size:16px;color:#fff">☰ Minha Lista de Compras ♡</strong>
-            <button id="sh-add-btn" class="btn-primary" type="button" style="border:1.5px solid #FFD864;padding:7px 14px;border-radius:20px;font-size:12.5px">+ Adicionar</button>
+            <button id="sh-add-btn" class="btn-primary" type="button" style="width:auto;min-height:40px;border:1.5px solid #FFD864;padding:7px 14px;border-radius:20px;font-size:12.5px;white-space:nowrap">+ Adicionar</button>
           </div>
           ${state.shoppingCategoryFilter ? `
             <div><button id="sh-clear-cat" class="chip active" type="button">Filtrando: ${esc(shopCatLabel(state.shoppingCategoryFilter))} ✕</button></div>
@@ -1385,7 +1390,7 @@
               ${state.homeInventory.slice(0, 4).map((inv) => {
                 const low = Number(inv.quantity) <= Number(inv.minQuantity);
                 return `
-                  <div style="background:#fff;border-radius:14px;padding:8px 6px;text-align:center;border:1px solid ${low ? '#D48A1E' : '#e6eefc'}">
+                  <div data-sh-inv-preview="${inv.id}" role="button" tabindex="0" style="background:#fff;border-radius:14px;padding:8px 6px;text-align:center;border:1px solid ${low ? '#D48A1E' : '#e6eefc'};cursor:pointer">
                     <div style="font-size:22px">${shopCatIcon(inv.category)}</div>
                     <div style="font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(inv.name)}</div>
                     <span style="display:inline-block;margin-top:4px;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:800;background:${low ? '#FFF3DC' : '#C8F1BA'};color:${low ? '#B56E08' : '#1D5E2A'}">${esc(fmtQty(inv.quantity, inv.unit))}</span>
@@ -1399,9 +1404,9 @@
     } else if (tab === 'estoque') {
       bodyHtml = `
         <div class="pearl-card card-body">
-          <div style="display:flex;align-items:center;justify-content:space-between">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
             <div><strong>Estoque em Casa</strong><div style="font-size:12px;color:var(--ink-muted)">${state.homeInventory.length} produto(s) • ${lowStock.length} em estoque baixo</div></div>
-            <button id="inv-add-btn" class="btn-primary" type="button">+ Adicionar</button>
+            <button id="inv-add-btn" class="btn-primary" type="button" style="width:auto;min-height:40px;padding:7px 14px;border-radius:20px;font-size:12.5px;white-space:nowrap">+ Adicionar</button>
           </div>
         </div>
         ${state.homeInventory.length ? state.homeInventory.map((inv) => {
@@ -1442,10 +1447,10 @@
               <div style="font-size:26px;font-weight:900;color:#FFF5C3">${formatMoney(totalCents)}</div>
               <div style="font-size:12px;color:#DCE8FF">${filteredHist.length} compra(s) registrada(s)</div>
             </div>
-            <button id="hist-add-btn" class="btn-primary" type="button" style="border:1.5px solid #FFD864">+ Registrar</button>
+            <button id="hist-add-btn" class="btn-primary" type="button" style="width:auto;min-height:40px;border:1.5px solid #FFD864;padding:7px 14px;border-radius:20px;font-size:12.5px;white-space:nowrap">+ Registrar</button>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            ${[['this_month', 'Este mês'], ['this_year', 'Este ano'], ['all', 'Todo período']].map(([id, lbl]) => `
+            ${[['all', 'Todo período'], ['this_month', 'Este mês'], ['this_year', 'Este ano']].map(([id, lbl]) => `
               <button class="chip ${state.historyPeriod === id ? 'active' : ''}" data-hp="${id}" type="button">${lbl}</button>
             `).join('')}
           </div>
@@ -1459,7 +1464,8 @@
                 <div style="font-size:12px;color:var(--ink-muted)">${esc(fmtQty(h.quantity, h.unit))} • ${shopCatLabel(h.category)} • ${formatDateBR(h.purchaseDateMillis)}</div>
               </div>
               <strong style="color:var(--night-royal)">${formatMoney(h.amountPaidCents)}</strong>
-              <button class="chip" data-hist-del="${h.id}" type="button">🗑️</button>
+              <button class="chip" data-hist-edit="${h.id}" type="button" aria-label="Editar compra">✏️</button>
+              <button class="chip" data-hist-del="${h.id}" type="button" aria-label="Excluir compra">🗑️</button>
             </div>
           </div>
         `).join('') : `<div class="pearl-card card-body" style="text-align:center;color:var(--ink-muted)">Nenhuma compra registrada neste período.</div>`}
@@ -1503,7 +1509,7 @@
         </div>
         <div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px">
           <strong style="color:#fff;font-size:15px">Reposição de produtos (${restockCandidates.length})</strong>
-          <button id="rep-new-btn" class="btn-primary" type="button" style="border:1.5px solid #FFD864;padding:6px 12px;border-radius:18px;font-size:12px">+ Novo</button>
+          <button id="rep-new-btn" class="btn-primary" type="button" style="width:auto;min-height:38px;border:1.5px solid #FFD864;padding:6px 12px;border-radius:18px;font-size:12px;white-space:nowrap">+ Novo</button>
         </div>
         ${selectedCount ? `
           <div class="pearl-card card-body" style="background:linear-gradient(180deg,#2A5CC6,#11307A);color:#fff;border:1.5px solid #FFD864">
@@ -1531,7 +1537,7 @@
                   <strong style="font-size:12.5px">${esc(fmtQty(qty, c.unit))}</strong>
                   <button class="chip" data-rep-inc="${idx}" type="button">+</button>
                 </div>
-                <button class="btn-primary" data-rep-one="${idx}" type="button" style="padding:7px 12px;font-size:12px">+ Adicionar</button>
+                <button class="btn-primary" data-rep-one="${idx}" type="button" style="width:auto;min-height:38px;padding:7px 14px;font-size:12px;white-space:nowrap">+ Adicionar</button>
               </div>
             </div>
           `;
@@ -1554,6 +1560,11 @@
     `;
 
     bindBackBtn(root, 'home');
+    const parseNum = (val, fallback = 0) => {
+      const n = Number(String(val ?? '').trim().replace(',', '.'));
+      return Number.isFinite(n) ? n : fallback;
+    };
+
     root.querySelectorAll('[data-shtab]').forEach((b) => {
       b.onclick = () => { state.shoppingTab = b.getAttribute('data-shtab'); window.scrollTo(0, 0); render(); };
     });
@@ -1561,6 +1572,9 @@
     if (clrCat) clrCat.onclick = () => { state.shoppingCategoryFilter = null; render(); };
     const verEst = root.querySelector('#sh-ver-estoque');
     if (verEst) verEst.onclick = () => { state.shoppingTab = 'estoque'; window.scrollTo(0, 0); render(); };
+    root.querySelectorAll('[data-sh-inv-preview]').forEach((card) => {
+      card.onclick = () => { state.shoppingTab = 'estoque'; window.scrollTo(0, 0); render(); };
+    });
 
     const openShoppingModal = (existing = null, defaultCategory = null) => openModal(`
       <h2 style="margin:0">${existing ? 'Editar Produto' : 'Adicionar à Lista'}</h2>
@@ -1570,20 +1584,37 @@
       <div class="field"><label>Unidade</label><input id="si-u" value="${esc(existing?.unit || 'unidade')}" placeholder="pacote, unidade, frasco..." /></div>
       <div class="field"><label>Preço estimado (R$)</label><input id="si-p" type="number" step="0.01" value="${existing?.estimatedPriceCents ? (existing.estimatedPriceCents / 100).toFixed(2) : ''}" /></div>
       <div class="field"><label>Observação (opcional)</label><input id="si-o" value="${esc(existing?.notes || '')}" /></div>
-      <div class="btn-row"><button class="btn-secondary" id="mc">Cancelar</button><button class="btn-primary" id="ms">Salvar</button></div>
+      <div class="btn-row"><button class="btn-secondary" id="mc" type="button">Cancelar</button><button class="btn-primary" id="ms" type="button">Salvar</button></div>
     `, (c) => {
+      let saving = false;
       c.querySelector('#mc').onclick = closeModal;
       c.querySelector('#ms').onclick = async () => {
+        if (saving) return;
         const name = c.querySelector('#si-n').value.trim();
         if (!name) return;
-        const rec = {
+        saving = true;
+        const unit = c.querySelector('#si-u').value.trim() || 'unidade';
+        const qty = Math.max(0.1, parseNum(c.querySelector('#si-q').value, 1));
+        const priceCents = Math.round(Math.max(0, parseNum(c.querySelector('#si-p').value, 0)) * 100);
+        const notes = c.querySelector('#si-o').value.trim();
+        const category = c.querySelector('#si-c').value;
+        const dup = !existing
+          ? state.shoppingItems.find((s) => !s.isPurchased && normKey(s.name) === normKey(name) && normKey(s.unit) === normKey(unit))
+          : null;
+        const rec = dup ? {
+          ...dup,
+          category,
+          quantity: Number(dup.quantity) + qty,
+          estimatedPriceCents: priceCents > 0 ? priceCents : dup.estimatedPriceCents,
+          notes: notes || dup.notes
+        } : {
           ...(existing ? { id: existing.id } : {}),
           name,
-          category: c.querySelector('#si-c').value,
-          quantity: Math.max(0.1, Number(c.querySelector('#si-q').value || 1)),
-          unit: c.querySelector('#si-u').value.trim() || 'unidade',
-          estimatedPriceCents: Math.round(Math.max(0, Number(c.querySelector('#si-p').value || 0)) * 100),
-          notes: c.querySelector('#si-o').value.trim(),
+          category,
+          quantity: qty,
+          unit,
+          estimatedPriceCents: priceCents,
+          notes,
           isPurchased: existing?.isPurchased || false,
           createdAtMillis: existing?.createdAtMillis || Date.now()
         };
@@ -1654,11 +1685,14 @@
           <p style="margin:4px 0;font-size:13px">${esc(item.name)} (${esc(fmtQty(item.quantity, item.unit))})</p>
           <div class="field"><label>Valor pago (R$)</label><input id="cp-v" type="number" step="0.01" value="${item.estimatedPriceCents ? (item.estimatedPriceCents / 100).toFixed(2) : ''}" /></div>
           <label style="display:flex;align-items:center;gap:8px;font-size:13px"><input type="checkbox" id="cp-inv" checked /> Adicionar/somar ao Estoque em Casa (sem duplicar)</label>
-          <div class="btn-row"><button class="btn-secondary" id="mc">Cancelar</button><button class="btn-primary" id="ms">Confirmar</button></div>
+          <div class="btn-row"><button class="btn-secondary" id="mc" type="button">Cancelar</button><button class="btn-primary" id="ms" type="button">Confirmar</button></div>
         `, (c) => {
+          let saving = false;
           c.querySelector('#mc').onclick = () => { closeModal(); render(); };
           c.querySelector('#ms').onclick = async () => {
-            const paidCents = Math.round(Math.max(0, Number(c.querySelector('#cp-v').value || 0)) * 100);
+            if (saving) return;
+            saving = true;
+            const paidCents = Math.round(Math.max(0, parseNum(c.querySelector('#cp-v').value, 0)) * 100);
             const toInv = c.querySelector('#cp-inv').checked;
             await DB.put('shoppingItems', { ...item, isPurchased: true });
             await DB.put('purchaseHistory', {
@@ -1690,21 +1724,38 @@
       <div class="field"><label>Quantidade mínima (reposição)</label><input id="iv-m" type="number" step="0.5" value="${existing?.minQuantity ?? 1}" /></div>
       <div class="field"><label>Unidade</label><input id="iv-u" value="${esc(existing?.unit || 'unidade')}" /></div>
       <div class="field"><label>Validade (opcional)</label><input id="iv-e" type="date" value="${existing?.expirationDateMillis ? new Date(existing.expirationDateMillis).toISOString().slice(0, 10) : ''}" /></div>
-      <div class="btn-row"><button class="btn-secondary" id="mc">Cancelar</button><button class="btn-primary" id="ms">Salvar</button></div>
+      <div class="btn-row"><button class="btn-secondary" id="mc" type="button">Cancelar</button><button class="btn-primary" id="ms" type="button">Salvar</button></div>
     `, (c) => {
+      let saving = false;
       c.querySelector('#mc').onclick = closeModal;
       c.querySelector('#ms').onclick = async () => {
+        if (saving) return;
         const name = c.querySelector('#iv-n').value.trim();
         if (!name) return;
+        saving = true;
+        const unit = c.querySelector('#iv-u').value.trim() || 'unidade';
+        const qty = Math.max(0, parseNum(c.querySelector('#iv-q').value, 0));
+        const minQty = Math.max(0, parseNum(c.querySelector('#iv-m').value, 1));
         const expVal = c.querySelector('#iv-e').value;
-        await DB.put('homeInventory', {
+        const expMillis = expVal ? new Date(expVal + 'T12:00').getTime() : null;
+        const dup = !existing
+          ? state.homeInventory.find((x) => normKey(x.name) === normKey(name) && normKey(x.unit) === normKey(unit))
+          : null;
+        await DB.put('homeInventory', dup ? {
+          ...dup,
+          category: c.querySelector('#iv-c').value,
+          quantity: Number(dup.quantity) + qty,
+          minQuantity: minQty,
+          expirationDateMillis: expMillis || dup.expirationDateMillis,
+          updatedAtMillis: Date.now()
+        } : {
           ...(existing ? { id: existing.id } : {}),
           name,
           category: c.querySelector('#iv-c').value,
-          quantity: Math.max(0, Number(c.querySelector('#iv-q').value || 0)),
-          minQuantity: Math.max(0, Number(c.querySelector('#iv-m').value || 1)),
-          unit: c.querySelector('#iv-u').value.trim() || 'unidade',
-          expirationDateMillis: expVal ? new Date(expVal + 'T12:00').getTime() : null,
+          quantity: qty,
+          minQuantity: minQty,
+          unit,
+          expirationDateMillis: expMillis,
           updatedAtMillis: Date.now()
         });
         await loadAll(); closeModal(); render(); showToast('Estoque salvo ♡');
@@ -1738,41 +1789,53 @@
       };
     });
 
+    const openHistoryModal = (existing = null) => openModal(`
+      <h2 style="margin:0">${existing ? 'Editar Compra' : 'Registrar Compra'}</h2>
+      <div class="field"><label>Produto</label><input id="hi-n" value="${esc(existing?.productName || '')}" /></div>
+      <div class="field"><label>Categoria</label><select id="hi-c">${SHOPPING_CATEGORIES.map((c) => `<option value="${c.key}" ${(existing?.category || 'FRALDAS') === c.key ? 'selected' : ''}>${c.label}</option>`).join('')}</select></div>
+      <div class="field"><label>Quantidade</label><input id="hi-q" type="number" step="0.5" value="${existing?.quantity ?? 1}" /></div>
+      <div class="field"><label>Unidade</label><input id="hi-u" value="${esc(existing?.unit || 'unidade')}" /></div>
+      <div class="field"><label>Valor pago (R$)</label><input id="hi-v" type="number" step="0.01" value="${existing?.amountPaidCents ? (existing.amountPaidCents / 100).toFixed(2) : ''}" /></div>
+      <div class="field"><label>Data</label><input id="hi-d" type="date" value="${new Date(existing?.purchaseDateMillis || Date.now()).toISOString().slice(0, 10)}" /></div>
+      <div class="btn-row"><button class="btn-secondary" id="mc" type="button">Cancelar</button><button class="btn-primary" id="ms" type="button">Salvar</button></div>
+    `, (c) => {
+      let saving = false;
+      c.querySelector('#mc').onclick = closeModal;
+      c.querySelector('#ms').onclick = async () => {
+        if (saving) return;
+        const productName = c.querySelector('#hi-n').value.trim();
+        if (!productName) return;
+        saving = true;
+        const dt = c.querySelector('#hi-d').value ? new Date(c.querySelector('#hi-d').value + 'T12:00').getTime() : Date.now();
+        await DB.put('purchaseHistory', {
+          ...(existing ? { id: existing.id } : {}),
+          productName,
+          category: c.querySelector('#hi-c').value,
+          quantity: Math.max(0.1, parseNum(c.querySelector('#hi-q').value, 1)),
+          unit: c.querySelector('#hi-u').value.trim() || 'unidade',
+          amountPaidCents: Math.round(Math.max(0, parseNum(c.querySelector('#hi-v').value, 0)) * 100),
+          purchaseDateMillis: dt,
+          notes: existing?.notes || ''
+        });
+        await loadAll(); closeModal(); render(); showToast('Compra salva no histórico ♡');
+      };
+    });
+
     root.querySelectorAll('[data-hp]').forEach((b) => {
       b.onclick = () => { state.historyPeriod = b.getAttribute('data-hp'); render(); };
     });
     const addHist = root.querySelector('#hist-add-btn');
-    if (addHist) {
-      addHist.onclick = () => openModal(`
-        <h2 style="margin:0">Registrar Compra</h2>
-        <div class="field"><label>Produto</label><input id="hi-n" /></div>
-        <div class="field"><label>Categoria</label><select id="hi-c">${SHOPPING_CATEGORIES.map((c) => `<option value="${c.key}">${c.label}</option>`).join('')}</select></div>
-        <div class="field"><label>Quantidade</label><input id="hi-q" type="number" step="0.5" value="1" /></div>
-        <div class="field"><label>Unidade</label><input id="hi-u" value="unidade" /></div>
-        <div class="field"><label>Valor pago (R$)</label><input id="hi-v" type="number" step="0.01" /></div>
-        <div class="field"><label>Data</label><input id="hi-d" type="date" value="${new Date().toISOString().slice(0, 10)}" /></div>
-        <div class="btn-row"><button class="btn-secondary" id="mc">Cancelar</button><button class="btn-primary" id="ms">Salvar</button></div>
-      `, (c) => {
-        c.querySelector('#mc').onclick = closeModal;
-        c.querySelector('#ms').onclick = async () => {
-          const productName = c.querySelector('#hi-n').value.trim();
-          if (!productName) return;
-          const dt = c.querySelector('#hi-d').value ? new Date(c.querySelector('#hi-d').value + 'T12:00').getTime() : Date.now();
-          await DB.put('purchaseHistory', {
-            productName, category: c.querySelector('#hi-c').value,
-            quantity: Math.max(0.1, Number(c.querySelector('#hi-q').value || 1)),
-            unit: c.querySelector('#hi-u').value.trim() || 'unidade',
-            amountPaidCents: Math.round(Math.max(0, Number(c.querySelector('#hi-v').value || 0)) * 100),
-            purchaseDateMillis: dt, notes: ''
-          });
-          await loadAll(); closeModal(); render(); showToast('Compra salva no histórico ♡');
-        };
-      });
-    }
+    if (addHist) addHist.onclick = () => openHistoryModal(null);
+    root.querySelectorAll('[data-hist-edit]').forEach((b) => {
+      b.onclick = () => {
+        const entry = state.purchaseHistory.find((x) => x.id === Number(b.getAttribute('data-hist-edit')));
+        if (entry) openHistoryModal(entry);
+      };
+    });
     root.querySelectorAll('[data-hist-del]').forEach((b) => {
       b.onclick = async () => {
         await DB.remove('purchaseHistory', Number(b.getAttribute('data-hist-del')));
-        await loadAll(); render();
+        await loadAll(); render(); showToast('Registro excluído do histórico.');
       };
     });
 
@@ -1811,8 +1874,10 @@
       showToast(count === 1 ? `"${items[0].name}" adicionado à Lista de Compras ♡` : `${count} produtos adicionados à Lista de Compras ♡`);
     };
 
-    const repNewBtn = root.querySelector('#rep-new-btn') || root.querySelector('#rep-empty-add');
+    const repNewBtn = root.querySelector('#rep-new-btn');
     if (repNewBtn) repNewBtn.onclick = () => openShoppingModal(null);
+    const repEmptyAdd = root.querySelector('#rep-empty-add');
+    if (repEmptyAdd) repEmptyAdd.onclick = () => openShoppingModal(null);
 
     const restockCands = root._restockCandidates || [];
     root.querySelectorAll('[data-rep-sel]').forEach((cb) => {

@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -34,18 +35,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.R
 import com.example.ui.theme.GoldBright
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.GoldRich
@@ -109,7 +119,15 @@ private val CoolTrayBorderBrush = Brush.verticalGradient(
     listOf(Color.White, Color(0xFFD2DDF8), Color(0xFFF6F8FE))
 )
 
-private data class CachedCloudPuff(val center: Offset, val radius: Float, val brush: Brush)
+private val CloudTopFadeBrush = Brush.verticalGradient(
+    colorStops = arrayOf(
+        0.00f to Color.Transparent,
+        0.22f to Color.Black.copy(alpha = 0.65f),
+        0.40f to Color.Black,
+        1.00f to Color.Black
+    )
+)
+
 private data class CachedGoldenStar(val center: Offset, val haloRadius: Float, val haloBrush: Brush, val path: Path)
 private data class CachedTinyStar(val center: Offset, val radiusPx: Float)
 
@@ -132,11 +150,22 @@ fun StarryNightBackground(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    Box(
+    val previewCloudPainter = if (LocalInspectionMode.current) {
+        painterResource(R.drawable.img_footer_clouds_1798580215789)
+    } else {
+        null
+    }
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFF00103D))
     ) {
+        val cloudFooterHeight = (maxWidth * 0.56f)
+            .coerceIn(185.dp, 310.dp)
+            .coerceAtMost((maxHeight * 0.34f).coerceAtLeast(140.dp))
+
+        // 1. Starry midnight-to-royal night sky backdrop
         Spacer(
             modifier = Modifier
                 .fillMaxSize()
@@ -157,10 +186,10 @@ fun StarryNightBackground(
                         Triple(0.95f, 0.46f, 1.4f),
                         Triple(0.03f, 0.62f, 1.6f),
                         Triple(0.97f, 0.64f, 1.3f),
-                        Triple(0.05f, 0.78f, 1.5f),
-                        Triple(0.95f, 0.79f, 1.4f),
-                        Triple(0.18f, 0.86f, 1.5f),
-                        Triple(0.83f, 0.86f, 1.5f)
+                        Triple(0.05f, 0.76f, 1.5f),
+                        Triple(0.95f, 0.77f, 1.4f),
+                        Triple(0.16f, 0.82f, 1.5f),
+                        Triple(0.84f, 0.82f, 1.5f)
                     ).map { (fx, fy, rad) ->
                         CachedTinyStar(Offset(w * fx, h * fy), rad.dp.toPx())
                     }
@@ -170,7 +199,7 @@ fun StarryNightBackground(
                         Triple(0.965f, 0.34f, 4.8f),
                         Triple(0.965f, 0.56f, 4.5f),
                         Triple(0.035f, 0.72f, 5.0f),
-                        Triple(0.96f, 0.82f, 4.2f)
+                        Triple(0.96f, 0.80f, 4.2f)
                     ).map { (fx, fy, radDp) ->
                         val c = Offset(w * fx, h * fy)
                         val r = radDp.dp.toPx()
@@ -187,45 +216,7 @@ fun StarryNightBackground(
                         )
                     }
 
-                    val clouds = listOf(
-                        Triple(Offset(w * 0.02f, h * 0.945f), w * 0.24f, 0.92f),
-                        Triple(Offset(w * 0.14f, h * 0.975f), w * 0.22f, 0.95f),
-                        Triple(Offset(w * 0.07f, h * 1.005f), w * 0.25f, 0.98f),
-                        Triple(Offset(w * 0.98f, h * 0.945f), w * 0.24f, 0.92f),
-                        Triple(Offset(w * 0.85f, h * 0.975f), w * 0.23f, 0.95f),
-                        Triple(Offset(w * 0.93f, h * 1.005f), w * 0.26f, 0.98f),
-                        Triple(Offset(w * 0.32f, h * 1.015f), w * 0.22f, 0.78f),
-                        Triple(Offset(w * 0.68f, h * 1.015f), w * 0.22f, 0.78f),
-                        Triple(Offset(w * 0.50f, h * 1.035f), w * 0.26f, 0.70f)
-                    ).map { (center, rawRadius, alpha) ->
-                        val radius = rawRadius.coerceAtLeast(1f)
-                        CachedCloudPuff(
-                            center = center,
-                            radius = radius,
-                            brush = Brush.radialGradient(
-                                colorStops = arrayOf(
-                                    0.0f to Color(0xFFF2F4FF).copy(alpha = alpha),
-                                    0.42f to Color(0xFFD5DEF8).copy(alpha = alpha * 0.88f),
-                                    0.74f to Color(0xFF7D9AD9).copy(alpha = alpha * 0.55f),
-                                    1.0f to Color.Transparent
-                                ),
-                                center = Offset(center.x, center.y - radius * 0.14f),
-                                radius = radius
-                            )
-                        )
-                    }
-
-                    val sunburstBrush = Brush.radialGradient(
-                        colors = listOf(
-                            GoldBright.copy(alpha = 0.42f),
-                            GoldRich.copy(alpha = 0.16f),
-                            Color.Transparent
-                        ),
-                        center = Offset(w * 0.50f, h * 0.885f),
-                        radius = (w * 0.28f).coerceAtLeast(1f)
-                    )
-
-                    val starDotColor = Color.White.copy(alpha = 0.75f)
+                    val starDotColor = Color.White.copy(alpha = 0.78f)
 
                     onDrawBehind {
                         drawRect(brush = SkyGradientBrush)
@@ -237,10 +228,76 @@ fun StarryNightBackground(
                             drawCircle(brush = star.haloBrush, radius = star.haloRadius, center = star.center)
                             drawPath(star.path, color = GoldLight)
                         }
-                        clouds.forEach { puff ->
-                            drawCircle(brush = puff.brush, radius = puff.radius, center = puff.center)
+                    }
+                }
+        )
+
+        // 2. Sculpted 3D volumetric white & light-blue layered clouds anchored seamlessly behind the bottom dock
+        AsyncImage(
+            model = R.drawable.img_footer_clouds_1798580215789,
+            contentDescription = null,
+            placeholder = previewCloudPainter,
+            error = previewCloudPainter,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.BottomCenter,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(cloudFooterHeight)
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = CloudTopFadeBrush,
+                        blendMode = BlendMode.DstIn
+                    )
+                }
+        )
+
+        // 3. Soft warm golden dock halo & delicate sparkles behind the floating bottom navigation bar
+        Spacer(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(cloudFooterHeight)
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val dockGlowBrush = Brush.radialGradient(
+                        colors = listOf(
+                            GoldBright.copy(alpha = 0.34f),
+                            GoldRich.copy(alpha = 0.12f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.50f, h * 0.56f),
+                        radius = (w * 0.28f).coerceAtLeast(1f)
+                    )
+                    val cloudSparkles = listOf(
+                        Triple(0.10f, 0.30f, 3.2f),
+                        Triple(0.24f, 0.22f, 2.4f),
+                        Triple(0.76f, 0.24f, 2.6f),
+                        Triple(0.90f, 0.32f, 3.4f)
+                    ).map { (fx, fy, radDp) ->
+                        val c = Offset(w * fx, h * fy)
+                        val r = radDp.dp.toPx()
+                        val haloR = (r * 2.4f).coerceAtLeast(1f)
+                        CachedGoldenStar(
+                            center = c,
+                            haloRadius = haloR,
+                            haloBrush = Brush.radialGradient(
+                                listOf(GoldLight.copy(alpha = 0.60f), Color.Transparent),
+                                center = c,
+                                radius = haloR
+                            ),
+                            path = buildGoldenStarPath(c, r)
+                        )
+                    }
+                    onDrawBehind {
+                        drawCircle(brush = dockGlowBrush)
+                        cloudSparkles.forEach { s ->
+                            drawCircle(brush = s.haloBrush, radius = s.haloRadius, center = s.center)
+                            drawPath(s.path, color = GoldLight.copy(alpha = 0.90f))
                         }
-                        drawCircle(brush = sunburstBrush)
                     }
                 }
         )

@@ -86,8 +86,14 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToLong
 
 private fun parseCurrencyToCents(raw: String): Long {
-    val clean = raw.trim().replace("R$", "").replace(" ", "").replace(".", "").replace(",", ".")
-    val value = clean.toDoubleOrNull() ?: return 0L
+    val stripped = raw.trim().replace("R$", "").replace(" ", "")
+    if (stripped.isEmpty()) return 0L
+    val normalized = when {
+        stripped.contains(',') -> stripped.replace(".", "").replace(",", ".")
+        stripped.count { it == '.' } == 1 && stripped.substringAfter('.').length in 1..2 -> stripped
+        else -> stripped.replace(".", "")
+    }
+    val value = normalized.toDoubleOrNull() ?: return 0L
     return (value * 100.0).roundToLong().coerceAtLeast(0L)
 }
 
